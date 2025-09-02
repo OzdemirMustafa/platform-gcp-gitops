@@ -1,0 +1,31 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cattle-monitoring-crd
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-898"
+spec:
+  project: default
+  destination:
+    namespace: cattle-monitoring-system
+    server: "https://kubernetes.default.svc"
+  source:
+    repoURL: https://github.com/rancher/charts.git
+    path: charts/rancher-monitoring-crd/107.1.0+up69.8.2-rancher1-1/
+    targetRevision: release-v2.12
+    helm:
+      valuesObject:
+        tolerations:
+          - effect: NoSchedule
+            key: workload
+            operator: Equal
+            value: monitoring-application
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true

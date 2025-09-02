@@ -1,0 +1,93 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: 'https://argoproj.github.io/argo-helm'
+    targetRevision: 5.51.6
+    helm:
+      values: |
+        server:
+          ingress:
+            enabled: true
+            ingressClassName: gce
+            hosts:
+              - argocd.example.com
+            tls:
+              - secretName: argocd-server-tls
+                hosts:
+                  - argocd.example.com
+          replicas: 1
+          resources:
+            limits:
+              cpu: 500m
+              memory: 512Mi
+            requests:
+              cpu: 250m
+              memory: 256Mi
+
+        repoServer:
+          replicas: 1
+          resources:
+            limits:
+              cpu: 300m
+              memory: 512Mi
+            requests:
+              cpu: 150m
+              memory: 256Mi
+
+        applicationSet:
+          enabled: true
+          replicas: 1
+          resources:
+            limits:
+              cpu: 300m
+              memory: 512Mi
+            requests:
+              cpu: 150m
+              memory: 256Mi
+
+        redis:
+          replica:
+            replicaCount: 1
+          resources:
+            limits:
+              cpu: 300m
+              memory: 512Mi
+            requests:
+              cpu: 150m
+              memory: 256Mi
+
+        configs:
+          secret:
+            argocdServerAdminPassword: "$2a$10$niueCAqK35mmhpDRpEkQu.xV1vMPKhaBPSKU66oJ1b7bAOlXfNV4u"
+          params:
+            server:
+              insecure: false
+
+        rbac:
+          create: true
+          pspEnabled: false
+
+        nodeSelector:
+          node-role.kubernetes.io/master: "true"
+
+        tolerations:
+          - key: "node-role.kubernetes.io/master"
+            operator: "Exists"
+            effect: "NoSchedule"
+    chart: argo-cd
+  destination:
+    server: 'https://kubernetes.default.svc'
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true

@@ -1,0 +1,175 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cattle-monitoring
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: 'https://github.com/rancher/charts.git'
+    path: charts/rancher-monitoring/107.1.0+up69.8.2-rancher.15/
+    targetRevision: release-v2.12
+    helm:
+      valuesObject:
+        alertmanager:
+          alertmanagerSpec:
+            config:
+              global:
+                resolve_timeout: 5m
+                slack_api_url: >-
+                  https://hooks.slack.com/services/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
+              inhibit_rules:
+                - equal:
+                    - namespace
+                    - alertname
+                  source_matchers:
+                    - severity = critical
+                  target_matchers:
+                    - severity =~ warning|info
+              receivers:
+                - name: 'null'
+                - name: slack-notifications
+                  webhook_configs:
+                    - send_resolved: true
+                      url: >-
+                        https://hooks.slack.com/services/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
+                - name: critical-alerts
+                  webhook_configs:
+                    - send_resolved: true
+                      url: >-
+                        https://hooks.slack.com/services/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
+                - name: warning-alerts
+                  webhook_configs:
+                    - send_resolved: true
+                      url: >-
+                        https://hooks.slack.com/services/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
+              route:
+                group_by:
+                  - namespace
+                  - alertname
+                group_interval: 5m
+                group_wait: 30s
+                receiver: slack-notifications
+                repeat_interval: 12h
+                routes:
+                  - matchers:
+                      - alertname = "Watchdog"
+                    receiver: 'null'
+                  - continue: true
+                    matchers:
+                      - severity = critical
+                    receiver: critical-alerts
+                  - continue: true
+                    matchers:
+                      - severity = warning
+                    receiver: warning-alerts
+              templates:
+                - /etc/alertmanager/config/*.tmpl
+            replicas: 1
+            resources:
+              limits:
+                cpu: 200m
+                memory: 512Mi
+              requests:
+                cpu: 100m
+                memory: 256Mi
+            storage:
+              volumeClaimTemplate:
+                spec:
+                  accessModes:
+                    - ReadWriteOnce
+                  resources:
+                    requests:
+                      storage: 2Gi
+                  storageClassName: standard-rwo
+          enabled: true
+        global:
+          cattle:
+            systemDefaultRegistry: ''
+        grafana:
+          adminPassword: admin
+          enabled: true
+          grafana.ini:
+            alerting:
+              enabled: false
+            database:
+              path: /var/lib/grafana/grafana.db
+              type: sqlite3
+            live:
+              max_connection_lifetime: 1h
+              max_connections_per_user: 10
+            log:
+              level: info
+              mode: console
+            security:
+              allow_embedding: true
+              cookie_secure: false
+            server:
+              enable_gzip: true
+              http_port: 3000
+              max_concurrent_connections: 100
+              protocol: http
+              root_url: '%(protocol)s://%(domain)s:%(http_port)s/'
+              serve_from_sub_path: false
+              timeout: 30s
+            session:
+              cookie_name: grafana_sess
+              cookie_secure: false
+              provider: memory
+              provider_config: ''
+              session_life_time: 86400
+            unified_alerting:
+              enabled: true
+          persistence:
+            enabled: true
+            size: 5Gi
+            storageClassName: standard-rwo
+          resources:
+            limits:
+              cpu: 1000m
+              memory: 2Gi
+            requests:
+              cpu: 500m
+              memory: 1Gi
+          sidecar:
+            dashboards:
+              enabled: true
+              label: grafana_dashboard
+            datasources:
+              enabled: true
+              label: grafana_datasource
+        kubeStateMetrics:
+          enabled: true
+        nodeExporter:
+          enabled: true
+        prometheus:
+          prometheusSpec:
+            replicas: 1
+            resources:
+              limits:
+                cpu: 800m
+                memory: 3Gi
+              requests:
+                cpu: 400m
+                memory: 1.5Gi
+            retention: 7d
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  accessModes:
+                    - ReadWriteOnce
+                  resources:
+                    requests:
+                      storage: 10Gi
+                  storageClassName: standard-rwo
+  destination:
+    server: 'https://kubernetes.default.svc'
+    namespace: cattle-monitoring-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true

@@ -1,0 +1,65 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rancher
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: 'https://releases.rancher.com/server-charts/stable'
+    targetRevision: 2.12.1
+    helm:
+      values: |
+        # Ingress completely disabled for port-forward access
+        ingress:
+          enabled: false
+          tls:
+            source: none
+        # Disable hostname to prevent ingress creation
+        hostname: ""
+        # Disable TLS and force HTTP only
+        tls: external
+        service:
+          disableHTTP: false
+        # Force HTTP mode
+        env:
+          - name: CATTLE_SERVER_URL
+            value: "http://localhost:8081"
+          - name: RANCHER_SERVICE_PORT_HTTPS_INTERNAL
+            value: "80"
+        auditLog:
+          level: 2
+        replicas: 1  # Single replica for master node
+        resources:
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+          requests:
+            cpu: 500m
+            memory: 512Mi
+        # Rancher 3.x configuration
+        # Note: RKE2 is now handled separately
+        highAvailability:
+          enabled: false  # Disabled for single master setup
+          replicas: 1
+        # Backup disabled for test environment
+        backup:
+          enabled: false
+        nodeSelector:
+          node-role.kubernetes.io/master: "true"
+        tolerations:
+          - key: "node-role.kubernetes.io/master"
+            operator: "Exists"
+            effect: "NoSchedule"
+    chart: rancher
+  destination:
+    server: 'https://kubernetes.default.svc'
+    namespace: cattle-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
