@@ -1,122 +1,369 @@
-# Platform GCP GitOps
+# Platform GCP GitOps Repository
 
-Bu klasör GCP (Google Cloud Platform) üzerinde çalışan GitOps platform bileşenlerini içerir.
+This repository contains all the configurations required for managing Kubernetes clusters running on Google Cloud Platform (GCP) using the GitOps approach.
 
-## Yapı
+## 📋 Table of Contents
+
+- [Overview](#overview)
+- [Directory Structure](#directory-structure)
+- [Environments](#environments)
+- [Components](#components)
+- [Installation](#installation)
+- [Security](#security)
+- [Monitoring and Alerting](#monitoring-and-alerting)
+- [Screenshots](#screenshots)
+
+## 🎯 Overview
+
+This GitOps repository provides automatic deployment of Kubernetes platform components for three different environments (Test, PreProd, Prod). All configurations are managed by ArgoCD and consistency is ensured through continuous synchronization.
+
+### Key Features
+- **GitOps-Based Management**: All changes are managed through Git
+- **Multi-Environment Support**: Test, PreProd, and Production environments
+- **Secure Secret Management**: External Secrets Operator integration
+- **Full Stack Monitoring**: Prometheus, Grafana, AlertManager
+- **Automatic Synchronization**: Continuous deployment with ArgoCD
+
+## 📁 Directory Structure
 
 ```
 platform-gcp-gitops/
-├── bootstrap/                    # Bootstrap konfigürasyonları
-│   ├── app-of-apps/             # App of Apps pattern
-│   │   ├── base/                # Temel ArgoCD uygulamaları
-│   │   │   ├── argocd.yaml      # ArgoCD uygulaması
-│   │   │   ├── cluster-core.yaml # Core cluster bileşenleri
-│   │   │   └── cluster-repo-creds.yaml # Repository credentials
-│   │   └── overlays/
-│   │       └── test/            # Test environment overlay
-│   └── initial/                 # İlk bootstrap sırası
-│       └── test/                # Test environment bootstrap
-│           ├── 00-namespace/    # Namespace'ler
-│           ├── 01-argocd/       # ArgoCD kurulumu
-│           ├── 02-cluster-core/ # Core bileşenler
-│           ├── 03-cluster-repo-creds/ # Repository credentials
-│           └── 04-app-of-apps/  # App of Apps
-├── components/                  # Bileşen tanımları
-│   ├── argocd/                 # ArgoCD konfigürasyonu
-│   ├── cluster-core/           # Core cluster bileşenleri
-│   │   ├── cattle-monitoring-crd.yaml # Rancher Monitoring CRD
-│   │   ├── cattle-monitoring.yaml     # Rancher Monitoring
-│   │   ├── rancher.yaml              # Rancher
-│   │   ├── metrics-server.yaml       # Metrics Server
-│   │   ├── cert-manager.yaml         # Cert Manager
-│   │   └── ingress-nginx.yaml        # Ingress Controller
-│   ├── cluster-repo-creds/     # Repository credentials
-│   └── namespaces/             # Namespace tanımları
+│
+├── README.md                           # Main documentation (this file)
+│
+├── bootstrap/                          # Platform bootstrap configurations
+│   ├── README.md                       # Bootstrap documentation
+│   ├── secrets-template.yaml           # Secret templates
+│   │
+│   ├── test/                           # Test environment configurations
+│   │   ├── 00-namespace/               # Namespace definitions
+│   │   │   └── namespaces.yaml
+│   │   ├── 01-argocd/                  # ArgoCD configuration
+│   │   │   └── argocd.yaml
+│   │   ├── 02-rancher/                 # Rancher configuration  
+│   │   │   └── rancher.yaml
+│   │   └── 03-cattle-monitoring-system/ # Monitoring stack
+│   │       ├── cattle-monitoring.yaml
+│   │       └── cattle-monitoring-crd.yaml
+│   │
+│   ├── preprod/                        # PreProd environment (same structure as Test)
+│   │   ├── 00-namespace/
+│   │   ├── 01-argocd/
+│   │   ├── 02-rancher/
+│   │   └── 03-cattle-monitoring-system/
+│   │
+│   └── prod/                           # Production environment (same structure as Test)
+│       ├── 00-namespace/
+│       ├── 01-argocd/
+│       ├── 02-rancher/
+│       └── 03-cattle-monitoring-system/
+│
+└── component-screenshots/              # Platform component images
+    ├── argocddashboard.png
+    ├── rancherdashboard.png
+    ├── rancherlogin.png
+    ├── cpualert.png
+    ├── memoryalert.png
+    ├── diskalert.png
+    └── slackgetalerted.png
 ```
 
-## ArgoCD Uygulamaları
+## 🌍 Environments
 
-Resimdeki uygulamalara göre yapılandırılmıştır:
+### Test Environment
+- **Purpose**: Development and testing use
+- **Features**: 
+  - Minimal resource usage
+  - Single replica deployments
+  - Basic monitoring
+  - HTTP access (for development)
+- **Resource Limits**: Low CPU/Memory
 
-### 1. argocd
-- **Namespace**: `argocd`
-- **Durum**: `Progressing` ve `Synced`
-- **Repository**: `https://argoproj.github.io/argo-helm`
-- **Chart**: `argo-cd`
-- **Target Revision**: `5.51.6`
+### PreProd Environment
+- **Purpose**: Pre-production validation and testing
+- **Features**:
+  - Medium resource usage
+  - 2-3 replica deployments
+  - High Availability (HA) configuration
+  - SSL/TLS mandatory
+  - Backup configuration
+- **Resource Limits**: Medium CPU/Memory
 
-### 2. cattle-monitoring
-- **Namespace**: `cattle-monitoring-system`
-- **Durum**: `Healthy` ve `Synced`
-- **Repository**: `https://github.com/rancher/charts.git`
-- **Path**: `charts/rancher-monitoring/107.1.0+up69.8.2-rancher1-1/`
-- **Target Revision**: `release-v2.12`
+### Production Environment
+- **Purpose**: Live production environment
+- **Features**:
+  - High resource usage
+  - 3+ replica deployments
+  - Full High Availability
+  - Auto-scaling enabled
+  - OAuth/OIDC integration
+  - PagerDuty alerting
+  - 30-day retention
+- **Resource Limits**: High CPU/Memory
 
-### 3. cattle-monitoring-crd
-- **Namespace**: `cattle-monitoring-system`
-- **Durum**: `Healthy` ve `Synced`
-- **Repository**: `https://github.com/rancher/charts.git`
-- **Path**: `charts/rancher-monitoring-crd/107.1.0+up69.8.2-rancher1-1/`
-- **Target Revision**: `release-v2.12`
+## 🔧 Components
 
-### 4. rancher
-- **Namespace**: `cattle-system`
-- **Durum**: `Healthy` ve `Synced`
-- **Repository**: `https://releases.rancher.com/server-charts/stable`
-- **Chart**: `rancher`
-- **Target Revision**: `2.12.1`
+### 1. ArgoCD
+**GitOps Continuous Delivery Tool**
+- Automatic application synchronization
+- Git-based deployment
+- RBAC and OAuth integration
+- Multi-cluster management
 
-## Kullanım
+**Environment Configurations:**
+- Test: 1 replica, basic auth
+- PreProd: 2 replicas, RBAC enabled
+- Prod: 3 replicas, OIDC/OAuth, auto-scaling
 
-### Bootstrap
+### 2. Rancher
+**Kubernetes Management Platform**
+- Multi-cluster management
+- User and access management
+- Cluster monitoring
+- Backup and restore
 
-1. İlk bootstrap için:
+**Environment Configurations:**
+- Test: Port-forward access, HA disabled
+- PreProd: Ingress access, HA enabled, backup
+- Prod: Full HA, audit log, automated backup
+
+### 3. Cattle Monitoring System
+**Prometheus Stack (Prometheus + Grafana + AlertManager)**
+- Metrics collection and storage
+- Dashboard and visualization
+- Alert management
+- Slack/PagerDuty integration
+
+**Environment Configurations:**
+- Test: 7-day retention, basic alerting
+- PreProd: 15-day retention, Slack alerting
+- Prod: 30-day retention, PagerDuty + Slack, PostgreSQL backend
+
+### 4. External Secrets
+**Secure Secret Management**
+- GCP Secret Manager integration
+- Automatic secret rotation
+- Encrypted storage
+
+## 🚀 Installation
+
+### Prerequisites
+- GKE Cluster (1.27+)
+- kubectl CLI
+- gcloud CLI
+- Helm 3.x
+- Git
+
+### 1. Cluster Preparation
 ```bash
-kubectl apply -k bootstrap/initial/test/00-namespace
-kubectl apply -k bootstrap/initial/test/01-argocd
-kubectl apply -k bootstrap/initial/test/02-cluster-core
-kubectl apply -k bootstrap/initial/test/03-cluster-repo-creds
-kubectl apply -k bootstrap/initial/test/04-app-of-apps
+# Connect to GKE cluster
+gcloud container clusters get-credentials CLUSTER_NAME --region=REGION --project=PROJECT_ID
+
+# Create namespaces
+kubectl apply -f bootstrap/[ENVIRONMENT]/00-namespace/
 ```
 
-2. ArgoCD UI'ya erişim:
+### 2. External Secrets Installation
 ```bash
+# Install External Secrets Operator
+helm repo add external-secrets https://charts.external-secrets.io
+helm install external-secrets external-secrets/external-secrets -n external-secrets --create-namespace
+
+# Configure GCP Secret Manager
+kubectl apply -f bootstrap/secrets-template.yaml
+```
+
+### 3. ArgoCD Installation
+```bash
+# Create ArgoCD namespace and CRDs
+kubectl create namespace argocd
+kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+
+# Deploy bootstrap application
+kubectl apply -f bootstrap/[ENVIRONMENT]/01-argocd/
+```
+
+### 4. Platform Components Deployment
+```bash
+# Deploy Rancher
+kubectl apply -f bootstrap/[ENVIRONMENT]/02-rancher/
+
+# Deploy monitoring stack
+kubectl apply -f bootstrap/[ENVIRONMENT]/03-cattle-monitoring-system/
+```
+
+### 5. Initial Access
+```bash
+# Get ArgoCD admin password
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d
+
+# Port forwarding (for test environment)
 kubectl port-forward svc/argocd-server -n argocd 8080:443
 ```
 
-### Güncellemeler
+## 🔐 Security
 
-Tüm uygulamalar ArgoCD tarafından otomatik olarak senkronize edilir. Manuel senkronizasyon için:
+### Secret Management
+All sensitive data is managed through **External Secrets Operator**:
 
-```bash
-argocd app sync argocd
-argocd app sync cluster-core
-argocd app sync cluster-repo-creds
+#### Secret Path Format
+```yaml
+# Test environment
+<path:secret/data/component-test#key>
+
+# PreProd environment  
+<path:secret/data/component-preprod#key>
+
+# Production environment
+<path:secret/data/component-prod#key>
 ```
 
-## Konfigürasyon
+### Security Measures
+✅ **No Hardcoded Secrets**: All passwords managed through External Secrets  
+✅ **RBAC Policies**: Role-based access control enabled  
+✅ **Network Policies**: Pod-to-pod communication restrictions  
+✅ **TLS/SSL**: Mandatory HTTPS in production  
+✅ **Audit Logging**: All critical operations are logged  
+✅ **OAuth/OIDC**: Google OAuth integration in production  
 
-### Environment Variables
+### Security Checklist
+- [ ] Secret rotation policy defined
+- [ ] Network policies applied
+- [ ] RBAC rules minimized
+- [ ] Audit logs enabled
+- [ ] Backup encryption enabled
+- [ ] Container image scanning enabled
 
-Konfigürasyon dosyaları environment variable'ları kullanır:
+## 📊 Monitoring and Alerting
 
-```bash
-export GCP_PROJECT_ID="grand-harbor-470517-i5"
-export GCP_REGION="europe-west1"
-export GCP_ZONE="europe-west1-b"
+### Metrics Collection
+- **Node Metrics**: CPU, Memory, Disk, Network
+- **Pod Metrics**: Resource usage, restart count
+- **Application Metrics**: Custom metrics via ServiceMonitor
+
+### Alert Channels
+- **Test**: Local dashboard only
+- **PreProd**: Slack notifications
+- **Production**: Slack + PagerDuty + Email
+
+### Alert Levels
+1. **Critical**: Immediate action required (PagerDuty)
+2. **Warning**: Investigation needed (Slack)
+3. **Info**: Informational only (Dashboard)
+
+### Sample Alert Rules
+```yaml
+- alert: HighMemoryUsage
+  expr: node_memory_utilization > 0.9
+  for: 5m
+  labels:
+    severity: critical
+  annotations:
+    summary: "High memory usage detected"
 ```
 
-### PATCH_ME Değerleri
+## 📸 Screenshots
 
-Aşağıdaki dosyalarda `PATCH_ME` değerleri gerçek değerlerle değiştirilmelidir:
+### ArgoCD Dashboard
+![ArgoCD Dashboard](component-screenshots/argocddashboard.png)
+*ArgoCD main dashboard - Displaying sync status of all applications*
 
-- `components/cluster-core/base/rancher-monitoring.yaml`
-- `components/cluster-repo-creds/base/secret-store.yaml`
-- `components/cluster-repo-creds/base/gcr-chart-pull-service-account.yaml`
-- `components/cluster-repo-creds/base/gcr-gen.yaml`
+### Rancher Dashboard
+![Rancher Dashboard](component-screenshots/rancherdashboard.png)
+*Rancher cluster management screen - Multi-cluster overview*
 
-## Monitoring
+### Rancher Login
+![Rancher Login](component-screenshots/rancherlogin.png)
+*Rancher secure login screen*
 
-- **Grafana**: Rancher Monitoring ile birlikte gelir
-- **Prometheus**: Metrics toplama ve alerting
-- **ArgoCD**: GitOps uygulama durumu monitoring
+### Monitoring Alerts
+
+#### CPU Alert
+![CPU Alert](component-screenshots/cpualert.png)
+*High CPU usage alert example*
+
+#### Memory Alert
+![Memory Alert](component-screenshots/memoryalert.png)
+*Memory usage alert example*
+
+#### Disk Alert
+![Disk Alert](component-screenshots/diskalert.png)
+*Disk usage alert example*
+
+### Slack Integration
+![Slack Alerts](component-screenshots/slackgetalerted.png)
+*Alert notifications sent to Slack channel*
+
+## 🔄 CI/CD Pipeline
+
+### GitOps Workflow
+1. Developer creates PR with changes
+2. PR review and approval
+3. Merge to main branch
+4. ArgoCD detects changes
+5. Automatic sync to cluster
+6. Health checks and rollback if needed
+
+### Branch Strategy
+- `main`: Production deployments
+- `preprod`: PreProd deployments
+- `test`: Test deployments
+- `feature/*`: Feature development
+
+## 🛠 Troubleshooting
+
+### Common Issues
+
+#### ArgoCD Sync Failures
+```bash
+# Check sync status
+kubectl get applications -n argocd
+
+# Manual sync
+argocd app sync APP_NAME
+
+# Force sync
+argocd app sync APP_NAME --force
+```
+
+#### Secret Not Found
+```bash
+# Check external secret status
+kubectl get externalsecrets -A
+
+# Manual check from Secret Manager
+gcloud secrets list
+gcloud secrets versions access latest --secret="SECRET_NAME"
+```
+
+#### Pod CrashLoopBackOff
+```bash
+# Check pod logs
+kubectl logs POD_NAME -n NAMESPACE --previous
+
+# Check events
+kubectl describe pod POD_NAME -n NAMESPACE
+```
+
+## 📚 Resources
+
+### Official Documentation
+- [ArgoCD Documentation](https://argo-cd.readthedocs.io/)
+- [Rancher Documentation](https://rancher.com/docs/)
+- [Prometheus Documentation](https://prometheus.io/docs/)
+- [External Secrets Operator](https://external-secrets.io/)
+
+### Contact and Support
+- **Repository Owner**: Platform Team
+- **Slack Channel**: #platform-support
+- **Email**: platform-team@example.com
+
+## 📝 License
+
+This project is created for internal company use. All rights reserved.
+
+---
+
+**Last Updated**: 2025-09-03  
+**Version**: 1.0.0  
+**Maintainer**: Platform Engineering Team

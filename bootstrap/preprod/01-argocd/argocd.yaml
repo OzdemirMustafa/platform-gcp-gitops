@@ -1,0 +1,117 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: 'https://argoproj.github.io/argo-helm'
+    targetRevision: 5.51.6
+    helm:
+      values: |
+        server:
+          ingress:
+            enabled: true
+            ingressClassName: gce
+            hosts:
+              - argocd-preprod.example.com
+            tls:
+              - secretName: argocd-server-tls
+                hosts:
+                  - argocd-preprod.example.com
+          replicas: 2
+          resources:
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+            requests:
+              cpu: 500m
+              memory: 512Mi
+
+        repoServer:
+          replicas: 2
+          resources:
+            limits:
+              cpu: 500m
+              memory: 1Gi
+            requests:
+              cpu: 250m
+              memory: 512Mi
+
+        applicationSet:
+          enabled: true
+          replicas: 2
+          resources:
+            limits:
+              cpu: 500m
+              memory: 1Gi
+            requests:
+              cpu: 250m
+              memory: 512Mi
+
+        redis:
+          replica:
+            replicaCount: 2
+          resources:
+            limits:
+              cpu: 500m
+              memory: 1Gi
+            requests:
+              cpu: 250m
+              memory: 512Mi
+
+        configs:
+          secret:
+            argocdServerAdminPasswordMtime: "2024-01-01T10:00:00Z"
+            extra:
+              server.secretkey: <path:secret/data/argocd#server.secretkey>
+          credentialTemplates:
+            https-creds:
+              url: https://github.com/
+              password: <path:secret/data/github#token>
+              username: not-used
+          params:
+            server:
+              insecure: false
+
+        rbac:
+          create: true
+          pspEnabled: false
+          policy.csv: |
+            p, role:admin, applications, *, */*, allow
+            p, role:admin, clusters, *, *, allow
+            p, role:admin, repositories, *, *, allow
+            p, role:admin, certificates, *, *, allow
+            p, role:admin, projects, *, *, allow
+            p, role:admin, accounts, *, *, allow
+            p, role:admin, gpgkeys, *, *, allow
+            p, role:admin, logs, get, */*, allow
+            p, role:admin, exec, create, */*, allow
+            g, argocd-admins, role:admin
+            p, role:readonly, applications, get, */*, allow
+            p, role:readonly, clusters, get, *, allow
+            p, role:readonly, repositories, get, *, allow
+            p, role:readonly, certificates, get, *, allow
+            p, role:readonly, projects, get, *, allow
+            g, argocd-viewers, role:readonly
+
+        nodeSelector:
+          node-role.kubernetes.io/worker: "true"
+
+        tolerations:
+          - key: "node-role.kubernetes.io/worker"
+            operator: "Exists"
+            effect: "NoSchedule"
+    chart: argo-cd
+  destination:
+    server: 'https://kubernetes.default.svc'
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true

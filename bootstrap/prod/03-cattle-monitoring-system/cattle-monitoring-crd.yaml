@@ -1,0 +1,118 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cattle-monitoring-crd
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: 'https://github.com/rancher/charts.git'
+    path: charts/rancher-monitoring-crd/107.1.0+up69.8.2-rancher.15/
+    targetRevision: release-v2.12
+    helm:
+      valuesObject:
+        global:
+          cattle:
+            systemDefaultRegistry: ''
+        systemDefaultRegistry: ''
+        additionalRuleSelectorRelabelConfigs:
+          - source_labels:
+              - __meta_kubernetes_service_name
+              - __meta_kubernetes_endpoint_port_name
+            action: keep
+            regex: default-http-backend:default-http-backend
+            separator: ':'
+          - source_labels:
+              - __meta_kubernetes_pod_label_component
+            action: keep
+            regex: kube-scheduler
+          - source_labels:
+              - __meta_kubernetes_pod_label_component
+            action: keep
+            regex: kube-controller-manager
+          - action: labelmap
+            regex: __meta_kubernetes_pod_label_(.+)
+          - source_labels:
+              - __address__
+            action: replace
+            regex: '([^:]+)(?::\d+)?'
+            replacement: '$1:10252'
+            target_label: __address__
+          - source_labels:
+              - __address__
+            action: replace
+            regex: '([^:]+)(?::\d+)?'
+            replacement: '$1:10251'
+            target_label: __address__
+        resources:
+          limits:
+            cpu: 500m
+            memory: 512Mi
+          requests:
+            cpu: 250m
+            memory: 256Mi
+        crds:
+          enabled: true
+          annotations:
+            "helm.sh/resource-policy": "keep"
+        labels:
+          app: cattle-monitoring-crd
+          chart: rancher-monitoring-crd
+          heritage: Helm
+          release: cattle-monitoring-crd
+        monitoring:
+          enabled: false
+        namespaceOverride: cattle-monitoring-system
+        rbac:
+          annotations: {}
+          create: true
+        releaseLabelOverride: cattle-monitoring-crd
+        replicas: 1
+        serviceMonitorSelectorNilUsesHelmValues: false
+        targetNamespace: cattle-monitoring-system
+        templateAnnotations: {}
+        templateLabels: {}
+        updateStrategy:
+          rollingUpdate:
+            maxSurge: 1
+            maxUnavailable: 0
+          type: RollingUpdate
+        webhooks:
+          enabled: true
+          failurePolicy: Fail
+          namespaceSelector:
+            matchExpressions:
+            - key: name
+              operator: NotIn
+              values:
+              - kube-system
+              - kube-public
+              - kube-node-lease
+        workloadAnnotations: {}
+        workloadLabels:
+          app: cattle-monitoring-webhook
+          component: webhook
+          controller-tools.k8s.io: '1.0'
+          heritage: Helm
+          key: workload
+          provider: kubernetes
+          release: cattle-monitoring-crd
+        nodeSelector:
+          node-pool: production
+          workload: monitoring
+        tolerations:
+          - key: "production"
+            operator: "Equal"
+            value: "true"
+            effect: "NoSchedule"
+  destination:
+    server: 'https://kubernetes.default.svc'
+    namespace: cattle-monitoring-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true

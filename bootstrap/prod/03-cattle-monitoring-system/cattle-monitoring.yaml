@@ -1,0 +1,248 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cattle-monitoring
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: 'https://github.com/rancher/charts.git'
+    path: charts/rancher-monitoring/107.1.0+up69.8.2-rancher.15/
+    targetRevision: release-v2.12
+    helm:
+      valuesObject:
+        alertmanager:
+          alertmanagerSpec:
+            config:
+              global:
+                resolve_timeout: 5m
+              inhibit_rules:
+                - equal:
+                    - namespace
+                    - alertname
+                  source_matchers:
+                    - severity = critical
+                  target_matchers:
+                    - severity =~ warning|info
+              receivers:
+                - name: 'null'
+                - name: slack-notifications
+                  slack_configs:
+                    - api_url: <path:secret/data/alertmanager-prod#slack_api_url>
+                      channel: '#alerts-prod'
+                      title: 'Production Alert'
+                      send_resolved: true
+                - name: critical-alerts
+                  slack_configs:
+                    - api_url: <path:secret/data/alertmanager-prod#slack_api_url>
+                      channel: '#critical-alerts-prod'
+                      title: '🚨 CRITICAL Production Alert'
+                      send_resolved: true
+                  pagerduty_configs:
+                    - service_key: <path:secret/data/alertmanager-prod#pagerduty_service_key>
+                      description: 'Critical Production Alert'
+                - name: warning-alerts
+                  slack_configs:
+                    - api_url: <path:secret/data/alertmanager-prod#slack_api_url>
+                      channel: '#warning-alerts-prod'
+                      title: '⚠️ Warning Production Alert'
+                      send_resolved: true
+              route:
+                group_by:
+                  - namespace
+                  - alertname
+                  - cluster
+                  - service
+                group_interval: 5m
+                group_wait: 10s
+                receiver: slack-notifications
+                repeat_interval: 4h
+                routes:
+                  - matchers:
+                      - alertname = "Watchdog"
+                    receiver: 'null'
+                  - continue: true
+                    matchers:
+                      - severity = critical
+                    receiver: critical-alerts
+                    repeat_interval: 30m
+                  - continue: true
+                    matchers:
+                      - severity = warning
+                    receiver: warning-alerts
+                    repeat_interval: 2h
+              templates:
+                - /etc/alertmanager/config/*.tmpl
+            replicas: 3
+            resources:
+              limits:
+                cpu: 1000m
+                memory: 2Gi
+              requests:
+                cpu: 500m
+                memory: 1Gi
+            storage:
+              volumeClaimTemplate:
+                spec:
+                  accessModes:
+                    - ReadWriteOnce
+                  resources:
+                    requests:
+                      storage: 50Gi
+                  storageClassName: standard-rwo
+          enabled: true
+        global:
+          cattle:
+            systemDefaultRegistry: ''
+        grafana:
+          adminPassword: <path:secret/data/grafana-prod#adminPassword>
+          enabled: true
+          grafana.ini:
+            alerting:
+              enabled: true
+              execute_alerts: true
+            database:
+              type: postgres
+              host: <path:secret/data/grafana-prod#database_host>
+              name: grafana
+              user: <path:secret/data/grafana-prod#database_user>
+              password: <path:secret/data/grafana-prod#database_password>
+              ssl_mode: require
+            live:
+              max_connection_lifetime: 1h
+              max_connections_per_user: 50
+            log:
+              level: info
+              mode: console
+            auth:
+              anonymous:
+                enabled: false
+              basic:
+                enabled: true
+              oauth:
+                enabled: true
+              google:
+                enabled: true
+                client_id: <path:secret/data/grafana-prod#google_client_id>
+                client_secret: <path:secret/data/grafana-prod#google_client_secret>
+                scopes: https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email
+                auth_url: https://accounts.google.com/o/oauth2/v2/auth
+                token_url: https://oauth2.googleapis.com/token
+                allowed_domains: example.com
+                allow_sign_up: true
+            security:
+              allow_embedding: false
+              cookie_secure: true
+              admin_user: admin
+              secret_key: <path:secret/data/grafana-prod#secretKey>
+              disable_gravatar: true
+              data_source_proxy_whitelist: prometheus:9090
+            server:
+              enable_gzip: true
+              http_port: 3000
+              max_concurrent_connections: 500
+              protocol: http
+              root_url: 'https://grafana.example.com'
+              serve_from_sub_path: false
+              timeout: 30s
+            session:
+              cookie_name: grafana_sess
+              cookie_secure: true
+              provider: redis
+              provider_config: addr=redis-grafana:6379,pool_size=100,db=0,ssl=true
+              session_life_time: 86400
+            unified_alerting:
+              enabled: true
+              ha_peers: grafana-headless:9094
+              ha_listen_address: 0.0.0.0:9094
+              ha_advertise_address: ''
+          persistence:
+            enabled: true
+            size: 100Gi
+            storageClassName: standard-rwo
+          resources:
+            limits:
+              cpu: 4000m
+              memory: 8Gi
+            requests:
+              cpu: 2000m
+              memory: 4Gi
+          replicas: 3
+          sidecar:
+            dashboards:
+              enabled: true
+              label: grafana_dashboard
+            datasources:
+              enabled: true
+              label: grafana_datasource
+        kubeStateMetrics:
+          enabled: true
+          replicas: 2
+        nodeExporter:
+          enabled: true
+        prometheus:
+          prometheusSpec:
+            replicas: 3
+            resources:
+              limits:
+                cpu: 4000m
+                memory: 16Gi
+              requests:
+                cpu: 2000m
+                memory: 8Gi
+            retention: 30d
+            retentionSize: 450GB
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  accessModes:
+                    - ReadWriteOnce
+                  resources:
+                    requests:
+                      storage: 500Gi
+                  storageClassName: standard-rwo
+            externalLabels:
+              cluster: production
+              region: us-central1
+            remoteWrite:
+              - url: https://prometheus-remote-write.example.com/api/v1/write
+                basicAuth:
+                  username:
+                    name: remote-write-auth
+                    key: username
+                  password:
+                    name: remote-write-auth
+                    key: password
+                writeRelabelConfigs:
+                  - sourceLabels: [__name__]
+                    regex: 'up|node.*|container.*|pod.*'
+                    action: keep
+            affinity:
+              podAntiAffinity:
+                requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values:
+                      - prometheus
+                  topologyKey: kubernetes.io/hostname
+        nodeSelector:
+          node-pool: production
+          workload: monitoring
+        tolerations:
+          - key: "production"
+            operator: "Equal"
+            value: "true"
+            effect: "NoSchedule"
+  destination:
+    server: 'https://kubernetes.default.svc'
+    namespace: cattle-monitoring-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true

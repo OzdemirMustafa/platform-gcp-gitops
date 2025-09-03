@@ -63,7 +63,7 @@ spec:
 
         configs:
           secret:
-            argocdServerAdminPassword: "$2a$10$niueCAqK35mmhpDRpEkQu.xV1vMPKhaBPSKU66oJ1b7bAOlXfNV4u"
+            argocdServerAdminPassword: <path:secret/data/argocd-test#adminPassword>
           params:
             server:
               insecure: false

@@ -1,0 +1,105 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rancher
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: 'https://releases.rancher.com/server-charts/stable'
+    targetRevision: 2.12.1
+    helm:
+      values: |
+        ingress:
+          enabled: true
+          ingressClassName: gce
+          tls:
+            source: secret
+            secretName: tls-rancher-ingress
+          hosts:
+            - rancher.example.com
+          annotations:
+            cert-manager.io/cluster-issuer: letsencrypt-prod
+            nginx.ingress.kubernetes.io/backend-protocol: HTTPS
+            nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+        hostname: rancher.example.com
+        tls: ingress
+        service:
+          disableHTTP: true
+        bootstrapPassword: <path:secret/data/rancher-prod#bootstrapPassword>
+        env:
+          - name: CATTLE_SERVER_URL
+            value: "https://rancher.example.com"
+          - name: RANCHER_SERVICE_PORT_HTTPS_INTERNAL
+            value: "443"
+          - name: CATTLE_PROMETHEUS_METRICS
+            value: "true"
+        auditLog:
+          level: 1
+          destination: sidecar
+          maxAge: 30
+          maxBackup: 10
+          maxSize: 100
+          sidecar:
+            enabled: true
+            destination: syslog
+            hostPath: /var/log/rancher/audit/
+        replicas: 3
+        resources:
+          limits:
+            cpu: 4000m
+            memory: 4Gi
+          requests:
+            cpu: 2000m
+            memory: 2Gi
+        highAvailability:
+          enabled: true
+          replicas: 3
+        backup:
+          enabled: true
+          schedule: "0 1 * * *"
+          retentionCount: 30
+          s3:
+            enabled: true
+            endpoint: storage.googleapis.com
+            region: us-central1
+            bucket: rancher-backup-prod
+            credentialSecretName: s3-backup-creds
+            folder: rancher-backup
+        psp:
+          enabled: false
+        persistence:
+          enabled: true
+          size: 100Gi
+          storageClass: standard-rwo
+        antiAffinity: required
+        nodeSelector:
+          node-pool: production
+          workload: platform
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - rancher
+              topologyKey: kubernetes.io/hostname
+        tolerations:
+          - key: "production"
+            operator: "Equal"
+            value: "true"
+            effect: "NoSchedule"
+    chart: rancher
+  destination:
+    server: 'https://kubernetes.default.svc'
+    namespace: cattle-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true

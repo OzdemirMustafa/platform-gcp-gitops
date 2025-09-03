@@ -16,8 +16,7 @@ spec:
             config:
               global:
                 resolve_timeout: 5m
-                slack_api_url: >-
-                  https://hooks.slack.com/services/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
+                slack_api_url: <path:secret/data/alertmanager-test#slack_api_url>
               inhibit_rules:
                 - equal:
                     - namespace
@@ -31,18 +30,15 @@ spec:
                 - name: slack-notifications
                   webhook_configs:
                     - send_resolved: true
-                      url: >-
-                        https://hooks.slack.com/services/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
+                      url: <path:secret/data/alertmanager-test#slack_webhook_url>
                 - name: critical-alerts
                   webhook_configs:
                     - send_resolved: true
-                      url: >-
-                        https://hooks.slack.com/services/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
+                      url: <path:secret/data/alertmanager-test#slack_webhook_url>
                 - name: warning-alerts
                   webhook_configs:
                     - send_resolved: true
-                      url: >-
-                        https://hooks.slack.com/services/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
+                      url: <path:secret/data/alertmanager-test#slack_webhook_url>
               route:
                 group_by:
                   - namespace
@@ -87,7 +83,7 @@ spec:
           cattle:
             systemDefaultRegistry: ''
         grafana:
-          adminPassword: admin
+          adminPassword: <path:secret/data/grafana-test#adminPassword>
           enabled: true
           grafana.ini:
             alerting:

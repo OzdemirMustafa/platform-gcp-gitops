@@ -1,0 +1,75 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rancher
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: 'https://releases.rancher.com/server-charts/stable'
+    targetRevision: 2.12.1
+    helm:
+      values: |
+        ingress:
+          enabled: true
+          ingressClassName: gce
+          tls:
+            source: secret
+            secretName: tls-rancher-ingress
+          hosts:
+            - rancher-preprod.example.com
+        hostname: rancher-preprod.example.com
+        tls: ingress
+        service:
+          disableHTTP: true
+        bootstrapPassword: <path:secret/data/rancher#bootstrapPassword>
+        env:
+          - name: CATTLE_SERVER_URL
+            value: "https://rancher-preprod.example.com"
+          - name: RANCHER_SERVICE_PORT_HTTPS_INTERNAL
+            value: "443"
+        auditLog:
+          level: 1
+          destination: sidecar
+          maxAge: 7
+          maxBackup: 5
+          maxSize: 100
+        replicas: 2
+        resources:
+          limits:
+            cpu: 2000m
+            memory: 2Gi
+          requests:
+            cpu: 1000m
+            memory: 1Gi
+        highAvailability:
+          enabled: true
+          replicas: 2
+        backup:
+          enabled: true
+          schedule: "0 2 * * *"
+          retentionCount: 7
+          s3:
+            enabled: true
+            endpoint: storage.googleapis.com
+            region: us-central1
+            bucket: rancher-backup-preprod
+            credentialSecretName: s3-backup-creds
+        nodeSelector:
+          node-role.kubernetes.io/worker: "true"
+        tolerations:
+          - key: "node-role.kubernetes.io/worker"
+            operator: "Exists"
+            effect: "NoSchedule"
+    chart: rancher
+  destination:
+    server: 'https://kubernetes.default.svc'
+    namespace: cattle-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
